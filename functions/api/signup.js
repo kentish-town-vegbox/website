@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: handles sign-up form submissions.
 // Sends a notification to info@vegbox.org.uk and a confirmation to the new member.
-// Requires environment variable RESEND_API_KEY (set in Cloudflare dashboard:
+// Requires environment variables RESEND_API_KEY and TURNSTILE_SECRET_KEY (set in Cloudflare dashboard:
 // Workers & Pages -> your project -> Settings -> Environment variables).
 
 const ORG_EMAIL = 'info@vegbox.org.uk';
@@ -14,6 +14,16 @@ export async function onRequestPost(context) {
     // Honeypot: real people never fill this hidden field
     if (form.get('website')) {
       return json({ ok: true }); // silently accept bot submissions
+    }
+
+    // Turnstile: check the security token from the sign-up page
+    const tokenOk = await verifyTurnstile(
+      form.get('cf-turnstile-response'),
+      context.env.TURNSTILE_SECRET_KEY,
+      context.request.headers.get('CF-Connecting-IP')
+    );
+    if (!tokenOk) {
+      return json({ ok: false, error: 'Please complete the security check and try again. If it keeps failing, email us at info@vegbox.org.uk.' }, 400);
     }
 
     const data = {
@@ -144,4 +154,21 @@ function json(obj, status = 200) {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+// Checks a Cloudflare Turnstile token with Cloudflare. Returns true only if it is valid.
+async function verifyTurnstile(token, secret, ip) {
+  if (!token || !secret) return false;
+  const body = new FormData();
+  body.append('secret', secret);
+  body.append('response', token);
+  if (ip) body.append('remoteip', ip);
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+    const outcome = await res.json();
+    return outcome.success === true;
+  } catch (e) {
+    console.log('Turnstile error:', e);
+    return false;
+  }
 }
