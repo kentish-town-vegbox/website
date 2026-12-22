@@ -38,6 +38,7 @@ button:disabled{opacity:.6;cursor:wait}
 .form-section p{margin-bottom:.85rem;max-width:40em}
 .form-section p:last-child{margin-bottom:0}
 </style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body>
 
@@ -180,6 +181,9 @@ button:disabled{opacity:.6;cursor:wait}
         <label for="website">Leave this field empty</label>
         <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
       </div>
+      <div class="field">
+      <div class="cf-turnstile" data-sitekey="0x4AAAAAAG6qqqc2yGf09P-T" data-theme="light"></div>
+      </div>
       <button type="submit" id="submitBtn">Sign me up</button>
       <div class="msg" id="formMsg" role="status"></div>
     </form>
@@ -258,6 +262,12 @@ button:disabled{opacity:.6;cursor:wait}
       msg.textContent = 'Please tick the box to accept the holiday policy.';
       return;
     }
+    var token = form.querySelector('[name="cf-turnstile-response"]');
+    if (!token || !token.value) {
+    msg.className = 'msg err';
+    msg.textContent = 'Please wait a moment for the security check below to finish, then try again.';
+    return;
+    }
     btn.disabled = true;
     btn.textContent = 'Sending…';
     fetch('/api/signup', { method: 'POST', body: new FormData(form) })
@@ -268,11 +278,13 @@ button:disabled{opacity:.6;cursor:wait}
         } else {
           msg.className = 'msg err';
           msg.textContent = res.error || 'Sorry, something went wrong. Please email us at info@vegbox.org.uk.';
+          if (window.turnstile) turnstile.reset();
         }
       })
       .catch(function(){
         msg.className = 'msg err';
         msg.textContent = 'Sorry, something went wrong. Please email us at info@vegbox.org.uk.';
+        if (window.turnstile) turnstile.reset();
       })
       .finally(function(){
         btn.disabled = false;
